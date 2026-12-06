@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Xml.Linq;
 
 namespace PSWSMan.Lib;
@@ -62,9 +63,12 @@ public sealed class WSManReceiveResponse : IWSManPayload<WSManReceiveResponse>
             string? rawRC = commandState.Element(WSManNamespace.rsp + "ExitCode")?.Value;
             if (!string.IsNullOrWhiteSpace(rawRC))
             {
-                exitCode = int.TryParse(rawRC, out int rc)
-                    ? rc
-                    : throw new WSManProtocolException($"ReceiveResponse rsp:ExitCode '{rawRC}' is not an integer");
+                if (!long.TryParse(rawRC, NumberStyles.Integer, CultureInfo.InvariantCulture, out long rc)
+                    || rc is < int.MinValue or > uint.MaxValue)
+                {
+                    throw new WSManProtocolException($"ReceiveResponse rsp:ExitCode '{rawRC}' is not a 32-bit integer");
+                }
+                exitCode = unchecked((int)rc);
             }
         }
 

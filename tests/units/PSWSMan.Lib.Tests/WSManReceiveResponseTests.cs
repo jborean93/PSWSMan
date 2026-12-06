@@ -54,6 +54,10 @@ public class WSManReceiveResponseTests
     [Arguments("1", 1)]
     [Arguments("-1", -1)]
     [Arguments("-1073741510", -1073741510)]
+    [Arguments("-2147483648", int.MinValue)]
+    [Arguments("2147483647", int.MaxValue)]
+    [Arguments("2147483648", int.MinValue)]
+    [Arguments("4294967295", -1)]
     [Arguments(" 42 ", 42)]
     public async Task Parse_ExitCodeValues(string raw, int expected)
     {
@@ -80,14 +84,15 @@ public class WSManReceiveResponseTests
     [Test]
     [Arguments("abc")]
     [Arguments("0x10")]
-    [Arguments("4294967295")]
+    [Arguments("-2147483649")]
+    [Arguments("4294967296")]
     public async Task Parse_InvalidExitCode(string raw)
     {
         byte[] data = ReceiveResponse(null, TestHelpers.CommandState(CommandState.Done, exitCode: raw));
 
         WSManProtocolException ex = Assert.Throws<WSManProtocolException>(() => WSManReceiveResponse.Parse(data));
 
-        await Assert.That(ex.Message).IsEqualTo($"ReceiveResponse rsp:ExitCode '{raw}' is not an integer");
+        await Assert.That(ex.Message).IsEqualTo($"ReceiveResponse rsp:ExitCode '{raw}' is not a 32-bit integer");
     }
 
     [Test]
