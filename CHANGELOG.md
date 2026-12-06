@@ -2,6 +2,7 @@
 
 ## v3.1.0 - TBD
 
++ Shell creation now accepts responses that return only the endpoint reference for the new shell
 + `New-WinRMSession` and `Invoke-WinRMCommand` now forward events from the remote session to the local event queue like `New-PSSession` and `Invoke-Command`, events registered remotely with `Register-EngineEvent -Forward` can be received with `Wait-Event`, `Get-Event` or a local `Register-EngineEvent`
 
 ## v3.0.0 - 2026-10-13

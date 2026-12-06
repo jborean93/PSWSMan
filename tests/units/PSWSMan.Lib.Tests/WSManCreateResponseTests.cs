@@ -40,6 +40,7 @@ public class WSManCreateResponseTests
         WSManCreateResponse response = WSManCreateResponse.Parse(data);
 
         await Assert.That(response.ShellId).IsEqualTo(shellId);
+        await Assert.That(response.ResourceUri).IsEqualTo(TestHelpers.ShellUri);
         await Assert.That(response.Selectors.ToXml().HasElements).IsFalse();
     }
 
@@ -66,36 +67,63 @@ public class WSManCreateResponseTests
     }
 
     [Test]
-    public async Task Parse_MissingShell()
+    [Arguments("http://schemas.microsoft.com/wbem/wsman/1/windows/shell/cmd", "ShellId")]
+    [Arguments(TestHelpers.ShellUri, "ShellID")]
+    public async Task Parse_ResourceCreatedOnly(string resourceUri, string selectorName)
     {
-        byte[] data = TestHelpers.Response(WSManAction.CreateResponse, null,
-            TestHelpers.CreateResponseBody(Guid.NewGuid(), includeShell: false));
+        Guid shellId = Guid.NewGuid();
+        XElement resourceCreated = (XElement)TestHelpers.CreateResponseBody(shellId, resourceUri, includeShell: false)[0];
+        XElement selector = resourceCreated.Descendants(WSManNamespace.wsman + "Selector").Single();
+        selector.SetAttributeValue("Name", selectorName);
+        selector.Value = $"uuid:{shellId}";
 
-        WSManProtocolException ex = Assert.Throws<WSManProtocolException>(() => WSManCreateResponse.Parse(data));
+        WSManCreateResponse response = WSManCreateResponse.Parse(TestHelpers.Response(
+            WSManAction.CreateResponse, null, resourceCreated));
 
-        await Assert.That(ex.Message).IsEqualTo("CreateResponse is missing the rsp:Shell element");
+        await Assert.That(response.ShellId).IsEqualTo(shellId);
+        await Assert.That(response.ResourceUri).IsEqualTo(resourceUri);
+        await Assert.That(response.Selectors.ToXml().Elements().Single().Value).IsEqualTo(selector.Value);
     }
 
     [Test]
-    public async Task Parse_MissingShellId()
+    public async Task Parse_ShellWithPartialDetails()
     {
-        byte[] data = TestHelpers.Response(WSManAction.CreateResponse, null,
-            TestHelpers.CreateResponseBody(Guid.NewGuid(), includeShellId: false));
+        Guid shellId = Guid.NewGuid();
+        object[] body = TestHelpers.CreateResponseBody(shellId, includeResourceUri: false);
+        ((XElement)body[1]).SetElementValue(WSManNamespace.rsp + "ShellId", $"uuid:{shellId}");
 
-        WSManProtocolException ex = Assert.Throws<WSManProtocolException>(() => WSManCreateResponse.Parse(data));
+        WSManCreateResponse response = WSManCreateResponse.Parse(TestHelpers.Response(WSManAction.CreateResponse, null, body));
 
-        await Assert.That(ex.Message).IsEqualTo("CreateResponse is missing the rsp:ShellId element");
+        await Assert.That(response.ShellId).IsEqualTo(shellId);
+        await Assert.That(response.ResourceUri).IsEqualTo(TestHelpers.ShellUri);
     }
 
     [Test]
-    public async Task Parse_MissingResourceUri()
+    [Arguments("ShellId", "b45bfb0c-acda-46bb-9da4-f866907ef774", "conflicting shell IDs")]
+    [Arguments("ResourceUri", "http://schemas.microsoft.com/powershell/Custom", "conflicting resource URIs")]
+    public async Task Parse_ConflictingShellDetails(string element, string value, string error)
     {
-        byte[] data = TestHelpers.Response(WSManAction.CreateResponse, null,
-            TestHelpers.CreateResponseBody(Guid.NewGuid(), includeResourceUri: false));
+        object[] body = TestHelpers.CreateResponseBody(Guid.Empty);
+        ((XElement)body[1]).SetElementValue(WSManNamespace.rsp + element, value);
+        byte[] data = TestHelpers.Response(WSManAction.CreateResponse, null, body);
 
         WSManProtocolException ex = Assert.Throws<WSManProtocolException>(() => WSManCreateResponse.Parse(data));
 
-        await Assert.That(ex.Message).IsEqualTo("CreateResponse is missing the rsp:ResourceUri element");
+        await Assert.That(ex.Message).Contains(error);
+    }
+
+    [Test]
+    [Arguments("Selector", "ShellId")]
+    [Arguments("ResourceURI", "ResourceURI")]
+    public async Task Parse_IncompleteResourceCreatedWithoutShell(string element, string missingValue)
+    {
+        object[] body = TestHelpers.CreateResponseBody(Guid.NewGuid(), includeShell: false);
+        ((XElement)body[0]).Descendants(WSManNamespace.wsman + element).Remove();
+        byte[] data = TestHelpers.Response(WSManAction.CreateResponse, null, body);
+
+        WSManProtocolException ex = Assert.Throws<WSManProtocolException>(() => WSManCreateResponse.Parse(data));
+
+        await Assert.That(ex.Message).Contains(missingValue);
     }
 
     [Test]
