@@ -89,40 +89,6 @@ task BuildDocs {
     }
 }
 
-task SignModule {
-    $accountName = $env:AZURE_TS_NAME
-    $profileName = $env:AZURE_TS_PROFILE
-    $endpoint = $env:AZURE_TS_ENDPOINT
-    if (-not $accountName -or -not $profileName -or -not $endpoint) {
-        throw "AZURE_TS_NAME, AZURE_TS_PROFILE and AZURE_TS_ENDPOINT must be set to sign the module"
-    }
-
-    Write-Host "Authenticating with Azure TrustedSigning $accountName $profileName for signing" -ForegroundColor Cyan
-    $keyParams = @{
-        AccountName = $accountName
-        ProfileName = $profileName
-        Endpoint = $endpoint
-    }
-    $key = Get-OpenAuthenticodeAzTrustedSigner @keyParams
-    $signParams = @{
-        Key = $key
-        TimeStampServer = 'http://timestamp.acs.microsoft.com'
-    }
-
-    $toSign = Get-ChildItem -LiteralPath $Manifest.ReleasePath -Recurse -ErrorAction SilentlyContinue |
-        Where-Object {
-            $_.Extension -in ".ps1", ".psm1", ".psd1", ".ps1xml" -or (
-                $_.Extension -eq ".dll" -and $_.BaseName -like "$($Manifest.Module.Name)*"
-            )
-        } |
-        ForEach-Object -Process {
-            Write-Host "Signing '$($_.FullName)'"
-            $_.FullName
-        }
-
-    Set-OpenAuthenticodeSignature -LiteralPath $toSign @signParams
-}
-
 task Package {
     $repoParams = @{
         Name = "$($Manifest.Module.Name)-Local"
@@ -404,6 +370,3 @@ task CoverageReport {
 task Build -Jobs Clean, BuildManaged, BuildModule, BuildDocs, Package
 
 task Test -Jobs TestSetup, PythonSetup, UnitTests, PesterTests, CoverageReport
-
-# build.ps1 expands the -ModuleNupkg into the release path first.
-task Sign -Jobs SignModule, Package

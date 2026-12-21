@@ -7,10 +7,6 @@
             ModuleVersion = '1.2.0'
         }
         @{
-            ModuleName = 'OpenAuthenticode'
-            RequiredVersion = '0.6.3'
-        }
-        @{
             ModuleName = 'Microsoft.PowerShell.PlatyPS'
             RequiredVersion = '1.0.3'
         }

@@ -11,7 +11,7 @@ param(
     $Configuration = 'Debug',
 
     [Parameter()]
-    [ValidateSet('Build', 'Test', 'Sign')]
+    [ValidateSet('Build', 'Test')]
     [string]
     $Task = 'Build',
 
@@ -29,10 +29,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-
-if ($Task -eq 'Sign' -and -not $ModuleNupkg) {
-    throw "The Sign task requires -ModuleNupkg with the nupkg to sign"
-}
 
 . ([Path]::Combine($PSScriptRoot, "tools", "common.ps1"))
 

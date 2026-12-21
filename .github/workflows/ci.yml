@@ -3,14 +3,17 @@ on:
   push:
     branches:
     - main
+    tags:
+    # A version tag also drafts its GitHub release with the nupkg, publishing
+    # that draft publishes to the PowerShell Gallery (publish.yml). Tag the
+    # release with the ModuleVersion in module/PSWSMan.psd1.
+    # Run from bash or fish:
+    #   sh -c 'TAG="v$(sed -n "s/^ *ModuleVersion *= *.\([0-9.]*\).*/\1/p" module/PSWSMan.psd1)" && git tag -a "$TAG" -m "$TAG" && git push origin "$TAG"'
+    - 'v*'
 
   pull_request:
     branches:
     - main
-
-  release:
-    types:
-    - published
 
 permissions: {}
 
@@ -19,7 +22,7 @@ env:
   POWERSHELL_TELEMETRY_OPTOUT: 1
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
   DOTNET_NOLOGO: true
-  BUILD_CONFIGURATION: ${{ fromJSON('["Debug", "Release"]')[github.ref == 'refs/heads/main' || startsWith(github.event.release.tag_name, 'v')] }}
+  BUILD_CONFIGURATION: ${{ fromJSON('["Debug", "Release"]')[github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')] }}
 
 jobs:
   build:
@@ -44,62 +47,10 @@ jobs:
         name: PSModule
         path: output/*.nupkg
 
-  sign:
-    name: sign
-    needs:
-    - build
-    if: startsWith(github.event.release.tag_name, 'v')
-    runs-on: ubuntu-latest
-    environment: signing
-    permissions:
-      id-token: write  # Azure OIDC auth
-      contents: read  # Repo checkout
-
-    steps:
-    - name: Check out repository
-      uses: actions/checkout@v7
-      with:
-        persist-credentials: false
-
-    - name: Restore Built PowerShell Module
-      uses: actions/download-artifact@v8
-      with:
-        name: PSModule
-        path: unsigned
-
-    - name: OIDC Login to Azure
-      shell: pwsh
-      run: |
-        $loginParams = @{
-            ClientId = '${{ secrets.AZURE_CLIENT_ID }}'
-            TenantId = '${{ secrets.AZURE_TENANT_ID }}'
-        }
-        ./tools/AzLoginOIDC.ps1 @loginParams
-
-    - name: Sign module
-      shell: pwsh
-      run: ./build.ps1 -Task Sign -ModuleNupkg unsigned/*.nupkg
-      env:
-        AZURE_TS_NAME: ${{ secrets.AZURE_TS_NAME }}
-        AZURE_TS_PROFILE: ${{ secrets.AZURE_TS_PROFILE }}
-        AZURE_TS_ENDPOINT: ${{ secrets.AZURE_TS_ENDPOINT }}
-
-    - name: Capture Signed PowerShell Module
-      uses: actions/upload-artifact@v7
-      with:
-        name: PSModuleSigned
-        path: output/*.nupkg
-
   test:
     name: test
     needs:
     - build
-    - sign
-    # sign only runs for a release, test the unsigned build when it is skipped.
-    if: >-
-      !cancelled()
-      && needs.build.result == 'success'
-      && contains(fromJSON('["success", "skipped"]'), needs.sign.result)
     runs-on: ${{ matrix.info.os }}
     permissions:
       contents: read  # Repo checkout
@@ -141,7 +92,7 @@ jobs:
     - name: Restore Built PowerShell Module
       uses: actions/download-artifact@v8
       with:
-        name: ${{ needs.sign.result == 'success' && 'PSModuleSigned' || 'PSModule' }}
+        name: PSModule
         path: output
 
     - name: Set up .NET
@@ -201,37 +152,39 @@ jobs:
         flags: ${{ matrix.info.name }}
         token: ${{ secrets.CODECOV_TOKEN }}
 
-  publish:
-    name: publish
+  draft:
+    name: draft release
     needs:
     - test
-    if: startsWith(github.event.release.tag_name, 'v')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    environment: publish
     permissions:
-      contents: write  # Needed for GitHub release asset task
+      contents: write  # Create the draft release
 
     steps:
-    - name: Restore Signed PowerShell Module
+    - name: Restore Built PowerShell Module
       uses: actions/download-artifact@v8
       with:
-        name: PSModuleSigned
+        name: PSModule
         path: ./
 
-    - name: Upload to release asset
+    - name: Create or update the draft release
       env:
         GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
       run: |
-        gh release upload \
-          "${{ github.event.release.tag_name }}" \
-          *.nupkg \
-          --repo "${{ github.repository }}"
+        if is_draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
+          if [ "$is_draft" != "true" ]; then
+            echo "::error::Release $TAG is already published, its assets cannot be changed. Release a new version instead."
+            exit 1
+          fi
 
-    - name: Publish to the PowerShell Gallery
-      run: >-
-        dotnet nuget push *.nupkg
-        --api-key "${PSGALLERY_TOKEN}"
-        --source "https://www.powershellgallery.com/api/v2/package"
-        --no-symbols
-      env:
-        PSGALLERY_TOKEN: ${{ secrets.PSGALLERY_TOKEN }}
+          gh release upload "$TAG" *.nupkg --clobber --repo "$GITHUB_REPOSITORY"
+        else
+          gh release create "$TAG" *.nupkg \
+            --draft \
+            --verify-tag \
+            --title "$TAG" \
+            --generate-notes \
+            --repo "$GITHUB_REPOSITORY"
+        fi
