@@ -1,6 +1,6 @@
 # Changelog for PSWSMan
 
-## v3.1.0 - TBD
+## v3.1.0 - 2026-12-22
 
 + The module is no longer Authenticode signed
   + Azure Artifact Signing does not allow individual certificate profiles for my country and my existing profile has expired
