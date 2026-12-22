@@ -333,6 +333,10 @@ The Kerberos unit tests do run in CI: the runner images have PowerShell 7.6
 for Obol and the Windows runners are elevated. Put protocol logic in
 `PSWSMan.Lib` so it can be covered by unit tests.
 
+Actions in the workflows are pinned to a full commit hash with the version in a
+trailing comment (`uses: actions/checkout@<sha> # v7.0.1`), do the same when
+adding one. `.github/dependabot.yml` opens a weekly pull request updating them.
+
 Releases are immutable, the tag and assets of a published release cannot
 change, so a release is made in two steps:
 
