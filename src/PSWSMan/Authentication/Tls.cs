@@ -66,12 +66,13 @@ internal class TlsBIOStream : Stream
     /// This is called by the SslStream that wraps this stream to read incoming TLS encrypted data from the server. Use
     /// the <c>ServerWrite</c> method to load data to be read and processed. A read never spans two queued tokens,
     /// the SslStream keeps reading until it has a whole record so a token split over several reads is fine. It
-    /// blocks when the queue is empty, which only the handshake relies on.
+    /// blocks when the queue is empty, which only the handshake relies on, until more data is queued or the stream is
+    /// disposed.
     /// </remarks>
     /// <param name="buffer">The buffer to read into.</param>
     /// <param name="offset">The offset in buffer to read into.</param>
     /// <param name="count">The maximum amount of bytes to read into the buffer.</param>
-    /// <returns>The number of bytes read.</returns>
+    /// <returns>The number of bytes read, 0 once the stream is disposed.</returns>
     public override int Read(byte[] buffer, int offset, int count)
     {
         if (count == 0)
@@ -81,7 +82,11 @@ internal class TlsBIOStream : Stream
 
         if (_incomingCurrent is null || _incomingOffset >= _incomingCurrent.Length)
         {
-            _incomingCurrent = _incoming.Take();
+            if (!_incoming.TryTake(out byte[]? next, Timeout.Infinite))
+            {
+                return 0;
+            }
+            _incomingCurrent = next;
             _incomingOffset = 0;
         }
 
@@ -133,6 +138,20 @@ internal class TlsBIOStream : Stream
     {
         _incoming.Add(data.ToArray());
     }
+
+    /// <summary>Ends a <see cref="Read(byte[], int, int)"/> that is waiting for data.</summary>
+    /// <remarks>
+    /// A handshake the server never finishes, like when it refuses CredSSP, otherwise blocks its thread forever. The
+    /// collections are not disposed as that thread can still be using them.
+    /// </remarks>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _incoming.CompleteAdding();
+        }
+        base.Dispose(disposing);
+    }
 }
 
 /// <summary>Wraps the TLS specific components used in CredSSP in an easier helper class.</summary>
@@ -164,7 +183,8 @@ internal class TlsSecurityContext : IDisposable
         // to perform the handshake in steps. Each of the tokens to exchange are sent to the TlsBIOStream stream that
         // the code can read and write. The cancel token is used to let the code waiting on a BioRead to know when the
         // handshake is completed and no more data is expected or a failure has occurred and to exit early.
-        using CancellationTokenSource handshakeDone = new();
+        // It is not disposed here, an abandoned handshake only ends, and cancels it, after this enumerator is disposed.
+        CancellationTokenSource handshakeDone = new();
         Task handshakeTask = Task.Run(() =>
         {
             // This class is only used for CredSSP which does not support TLS resume.

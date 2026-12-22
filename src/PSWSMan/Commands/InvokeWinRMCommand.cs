@@ -292,8 +292,10 @@ public sealed class InvokeWinRMCommand : WinRMCmdletBase
             }
         }
 
-        // The workers connect from their own threads, the options are resolved against the session state here.
+        // The workers connect from their own threads, the options are resolved against the session state and the
+        // Set-PSWSManAuth settings looked up for the runspace here.
         _ = Options;
+        _ = ModuleSettings;
         int throttleLimit = ThrottleLimit > 0 ? ThrottleLimit : DefaultThrottleLimit;
         _worker = Task.Run(async () =>
         {
@@ -346,6 +348,13 @@ public sealed class InvokeWinRMCommand : WinRMCmdletBase
 
     protected override void Dispose(bool disposing)
     {
+        // The pipeline can end without a stop while the commands are still running, e.g. Select-Object -First has all
+        // it needs or a later command failed. Nothing will read their output so they are stopped the same way.
+        if (disposing && _worker?.IsCompleted == false)
+        {
+            CancelWork();
+        }
+
         // After a stop the workers can still be stopping the remote commands and closing the connections, they keep
         // using the collections until they are done so those are left to the garbage collector.
         if (disposing && (_worker is null || _worker.IsCompleted))

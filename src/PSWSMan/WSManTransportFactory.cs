@@ -41,6 +41,7 @@ internal static class WSManTransportFactory
     /// An explicit authentication method that overrides the one in <paramref name="options"/>. Default uses that
     /// instead.
     /// </param>
+    /// <param name="moduleSettings">The Set-PSWSManAuth settings, null for those of the thread's runspace.</param>
     /// <returns>The transport, the caller disposes it.</returns>
     public static WSManTransport Create(
         Uri connectionUri,
@@ -49,7 +50,8 @@ internal static class WSManTransportFactory
         WinRMSessionOption options,
         int maxEnvelopeSize,
         Action<string> trace,
-        AuthenticationMethod authMethod = AuthenticationMethod.Default)
+        AuthenticationMethod authMethod = AuthenticationMethod.Default,
+        ModuleSettings? moduleSettings = null)
     {
         SslClientAuthenticationOptions? tlsOptions = null;
         if (connectionUri.Scheme == Uri.UriSchemeHttps)
@@ -88,7 +90,8 @@ internal static class WSManTransportFactory
             tlsOptions,
             options.CredSSPTlsOption,
             options.CredSSPAuthMethod,
-            negoOptions
+            negoOptions,
+            moduleSettings ?? ModuleSettings.GetFromTLS()
         );
 
         // A zero or negative timeout means the default.

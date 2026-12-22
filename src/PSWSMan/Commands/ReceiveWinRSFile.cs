@@ -98,7 +98,7 @@ public sealed class ReceiveWinRSFile : WinRSFileCmdletBase
                         progress.Update(reader.BytesWritten, reader.Length);
                     }
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
                     // A write to the local file failing or the compressed data being corrupt, the rest of the
                     // output is discarded and a remote error takes precedence as it is likely the cause.
@@ -116,7 +116,7 @@ public sealed class ReceiveWinRSFile : WinRSFileCmdletBase
                     temp.Dispose();
                     File.Move(tempPath, localPath, overwrite: true);
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
                     error = e;
                 }
