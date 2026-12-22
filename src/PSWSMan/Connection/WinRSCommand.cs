@@ -58,10 +58,23 @@ internal sealed class WinRSCommand : IDisposable
     public long StderrLength { get; private set; }
 
     /// <summary>Runs a command line in the shell and starts receiving its stdout and stderr.</summary>
+    /// <remarks>
+    /// The Command requests of a shell are sent one at a time. When winrshost.exe creates two processes at the same
+    /// time one of them can freeze during its startup, and neither command is then reported as done so their
+    /// Receive never ends. The server responds once the process is created, so the commands still run in parallel.
+    /// </remarks>
     public static WinRSCommand Start(WinRSShell shell, string commandLine, CancellationToken cancellationToken)
     {
         WinRSCommand command = new(shell);
-        command.CommandId = shell.RunCommand(commandLine, cancellationToken: cancellationToken);
+        shell.ProcessStartLock.Wait(cancellationToken);
+        try
+        {
+            command.CommandId = shell.RunCommand(commandLine, cancellationToken: cancellationToken);
+        }
+        finally
+        {
+            shell.ProcessStartLock.Release();
+        }
         shell.StartReceive(command._queue, "stdout stderr", command.CommandId, command._receiveCts.Token);
 
         return command;

@@ -55,6 +55,9 @@ internal sealed class WinRSShell : IDisposable
     /// <summary>The delay before the first Receive retry, it doubles with each subsequent retry.</summary>
     public TimeSpan ReceiveRetryBackoff { get; init; } = TimeSpan.FromSeconds(2);
 
+    /// <summary>Held while a command that starts a process is being created, see <see cref="WinRSCommand.Start"/>.</summary>
+    internal SemaphoreSlim ProcessStartLock { get; } = new(1, 1);
+
     /// <summary>Whether <see cref="Close"/> or <see cref="Abort"/> has been called.</summary>
     public bool IsClosed
     {
