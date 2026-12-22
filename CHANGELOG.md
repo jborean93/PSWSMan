@@ -10,6 +10,7 @@
 + `Invoke-WinRMCommand` now uses the authentication provider and GSSAPI library set by `Set-PSWSManAuth`
 + Fix a thread leak each time a server refuses or drops a CredSSP authentication attempt during the TLS handshake
 + `Receive-WinRSFile` now reports corrupt or incomplete file content as a non-terminating error for that file and continues with the next one, instead of failing the whole pipeline
++ Updated the bundled `Devolutions.Sspi` library to `2026.12.21`
 
 ## v3.0.0 - 2026-10-13
 
