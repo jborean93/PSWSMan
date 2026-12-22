@@ -30,15 +30,16 @@ public class KerberosTests
     private static readonly string[] s_pureNegotiate = ["use_negotiate"];
 
     /// <summary>
-    /// Gets the provider or skips the test. Devolutions.Sspi 2026.10.01 encodes the microseconds of its
-    /// PA-ENC-TS-ENC and authenticators as a four byte DER INTEGER, with a leading zero the Obol KDC rejects as it is
-    /// not minimal (Windows KDCs accept it). Remove the skip once the package encodes them minimally.
+    /// Gets the provider or skips the test. Devolutions.Sspi 2026.10.01 failed every exchange with the Obol KDC.
+    /// 2026.12.21 gets further but InitializeSecurityContext still fails intermittently with SEC_E_MESSAGE_ALTERED
+    /// (0x8009030F), and the channel binding and delegation tests fail every time. Remove the skip once a newer
+    /// package passes these tests reliably.
     /// </summary>
     private static AuthProvider RequireProvider(string providerName)
     {
         if (providerName == TestProviders.Devolutions)
         {
-            Skip.Test("Devolutions.Sspi 2026.10.01 sends a non-minimal DER INTEGER for pausec that the KDC rejects");
+            Skip.Test("Devolutions.Sspi 2026.12.21 does not reliably complete Kerberos exchanges with the test KDC");
         }
 
         return TestProviders.Require(providerName);
