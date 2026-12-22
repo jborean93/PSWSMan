@@ -106,6 +106,23 @@ Describe "Invoke-WinRMCommand" {
             $err.FullyQualifiedErrorId | Should-Be 'UsingVariableIsUndefined,PSWSMan.Commands.InvokeWinRMCommand'
         }
 
+        It "Uses the provider set by Set-PSWSManAuth" {
+            # Devolutions cannot use the credential of the current user so without -Credential it fails before
+            # connecting. The System provider gets as far as the connection, which is refused.
+            $original = (Get-PSWSManAuth).DefaultAuthProvider
+            Set-PSWSManAuth -AuthProvider Devolutions
+            try {
+                Invoke-WinRMCommand -ConnectionUri http://127.0.0.1:1/wsman -ScriptBlock { 1 } -ErrorAction SilentlyContinue -ErrorVariable err
+            }
+            finally {
+                Set-PSWSManAuth -AuthProvider $original
+            }
+
+            $err.Count | Should-Be 1
+            $err[0].FullyQualifiedErrorId | Should-Be 'WinRMCommandOpenFailed,PSWSMan.Commands.InvokeWinRMCommand'
+            $err[0].Exception.Message | Should-BeLikeString 'AcquireCredentialsHandle failed *'
+        }
+
         It "Stops a connection that is still being made" {
             # See the New-WinRMSession test of the same name for why a loopback listener that never accepts is used.
             $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
@@ -386,6 +403,34 @@ Describe "Invoke-WinRMCommand" {
             Invoke-WinRMCommand -Session $session -ScriptBlock { 1 } -ErrorAction SilentlyContinue -ErrorVariable err
             $err.Count | Should-Be 1
             $err[0].FullyQualifiedErrorId | Should-Be 'WinRMCommandSessionNotOpen,PSWSMan.Commands.InvokeWinRMCommand'
+        }
+
+        It "Stops the remote command when the pipeline ends early" {
+            $params = $server | Get-PSSessionSplat
+            $session = New-WinRMSession @params
+            try {
+                $out = Invoke-WinRMCommand -Session $session -ScriptBlock {
+                    $global:PSWSManStopped = $false
+                    try {
+                        'started'
+                        Start-Sleep -Seconds 60
+                    }
+                    finally {
+                        $global:PSWSManStopped = $true
+                    }
+                } | Select-Object -First 1
+                $out | Should-Be 'started'
+
+                # The stop is not waited for locally but the session runs one command at a time, the server queues this
+                # one until the first has ended, including its finally block, so the flag needs no polling. Without
+                # the stop it would wait for the whole sleep.
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                Invoke-WinRMCommand -Session $session -ScriptBlock { $global:PSWSManStopped } | Should-BeTrue
+                $sw.Elapsed.TotalSeconds | Should-BeLessThan 30
+            }
+            finally {
+                Remove-PSSession -Session $session
+            }
         }
 
         It "Stops a running command and keeps the session usable" {

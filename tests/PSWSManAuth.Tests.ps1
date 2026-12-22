@@ -200,6 +200,13 @@ public static class BackgroundOpen
 
         $err = [PSWSManTest.BackgroundOpen]::Run($connInfo)
         $err | Should-NotBeNull
-        $err | Should-HaveType ([System.Management.Automation.Remoting.PSRemotingTransportException])
+        if ($err.GetType().FullName -eq 'PSWSMan.Authentication.Native.GSSAPIException') {
+            # Without a default Kerberos realm or an NTLM mechanism GSSAPI cannot create the credential, so the open
+            # fails before it connects. The provider comes from the settings so the lookup has worked by then.
+            $err.Message | Should-BeLikeString 'gss_acquire_cred_with_password failed *'
+        }
+        else {
+            $err | Should-HaveType ([System.Management.Automation.Remoting.PSRemotingTransportException])
+        }
     }
 }

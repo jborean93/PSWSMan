@@ -4,6 +4,10 @@
 
 + `New-WinRMSession` and `Invoke-WinRMCommand` now forward events from the remote session to the local event queue like `New-PSSession` and `Invoke-Command`, events registered remotely with `Register-EngineEvent -Forward` can be received with `Wait-Event`, `Get-Event` or a local `Register-EngineEvent`
 + WinRS commands now accept exit codes reported as unsigned 32-bit integers
++ `Invoke-WinRMCommand` now stops the remote command when the pipeline ends early, such as with `Select-Object -First 1`, instead of leaving it running in the background
++ `Invoke-WinRMCommand` now uses the authentication provider and GSSAPI library set by `Set-PSWSManAuth`
++ Fix a thread leak each time a server refuses or drops a CredSSP authentication attempt during the TLS handshake
++ `Receive-WinRSFile` now reports corrupt or incomplete file content as a non-terminating error for that file and continues with the next one, instead of failing the whole pipeline
 
 ## v3.0.0 - 2026-10-13
 

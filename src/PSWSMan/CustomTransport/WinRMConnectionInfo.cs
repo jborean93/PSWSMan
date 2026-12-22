@@ -54,6 +54,10 @@ public sealed class WinRMConnectionInfo : RunspaceConnectionInfo
     /// </remarks>
     internal CancellationToken OpenCancellation { get; init; }
 
+    /// <summary>The Set-PSWSManAuth settings to connect with, null for those of the thread's runspace.</summary>
+    /// <remarks>The runspace can be opened from a thread that has no runspace to find the settings with.</remarks>
+    internal ModuleSettings? ModuleSettings { get; init; }
+
     public override string ComputerName
     {
         get => ConnectionUri.Host;
@@ -89,6 +93,7 @@ public sealed class WinRMConnectionInfo : RunspaceConnectionInfo
         CertificateThumbprint, Options, AuthMethod)
     {
         OpenCancellation = OpenCancellation,
+        ModuleSettings = ModuleSettings,
     };
 
     public override BaseClientSessionTransportManager CreateClientSessionTransportManager(
@@ -145,7 +150,8 @@ internal sealed class WinRMClientTransportManager : ClientSessionTransportManage
             ? null
             : _connInfo.CertificateThumbprint;
         WSManTransport transport = WSManTransportFactory.Create(_connInfo.ConnectionUri, _connInfo.Credential,
-            thumbprint, options, WSManPSRPSession.DefaultMaxEnvelopeSize, trace ?? (_ => { }), _connInfo.AuthMethod);
+            thumbprint, options, WSManPSRPSession.DefaultMaxEnvelopeSize, trace ?? (_ => { }), _connInfo.AuthMethod,
+            _connInfo.ModuleSettings);
 
         WSManShellOperations shell = new(transport.Pool, transport.Client, _connInfo.ShellUri,
             Math.Max(options.MaxConnectionRetryCount, 0), trace);

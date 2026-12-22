@@ -16,6 +16,7 @@ internal static class WSManCredentialFactory
     /// <param name="credSSPTlsOptions">The TLS options for the CredSSP channel.</param>
     /// <param name="credSSPAuthMethod">The Negotiate method used inside CredSSP.</param>
     /// <param name="negoOptions">The Negotiate options such as the SPN.</param>
+    /// <param name="moduleSettings">The settings from Set-PSWSManAuth.</param>
     /// <returns>The credential to authenticate each connection with.</returns>
     public static WSManCredential Create(
         AuthenticationMethod authMethod,
@@ -25,7 +26,8 @@ internal static class WSManCredentialFactory
         SslClientAuthenticationOptions? tlsOptions,
         SslClientAuthenticationOptions? credSSPTlsOptions,
         AuthenticationMethod credSSPAuthMethod,
-        NegotiateOptions negoOptions)
+        NegotiateOptions negoOptions,
+        ModuleSettings moduleSettings)
     {
         if (authMethod == AuthenticationMethod.Default)
         {
@@ -50,7 +52,7 @@ internal static class WSManCredentialFactory
             }
 
             WSManCredential negoCredential = GetNegotiateCredential(credSSPAuthMethod, authProvider, userName,
-                password, negoOptions);
+                password, negoOptions, moduleSettings);
 
             string domainName = "";
             string username = userName;
@@ -65,7 +67,7 @@ internal static class WSManCredentialFactory
         }
         else
         {
-            return GetNegotiateCredential(authMethod, authProvider, userName, password, negoOptions);
+            return GetNegotiateCredential(authMethod, authProvider, userName, password, negoOptions, moduleSettings);
         }
     }
 
@@ -75,9 +77,10 @@ internal static class WSManCredentialFactory
     /// <param name="userName">The username, null for the implicit credential of the process.</param>
     /// <param name="password">The password, null for the implicit credential of the process.</param>
     /// <param name="negoOptions">The Negotiate options such as the SPN.</param>
+    /// <param name="moduleSettings">The settings from Set-PSWSManAuth.</param>
     /// <returns>The credential to authenticate each connection with.</returns>
     public static WSManCredential GetNegotiateCredential(AuthenticationMethod method, AuthenticationProvider provider,
-        string? userName, string? password, NegotiateOptions negoOptions)
+        string? userName, string? password, NegotiateOptions negoOptions, ModuleSettings moduleSettings)
     {
         NegotiateMethod negoMethod = method switch
         {
@@ -88,7 +91,7 @@ internal static class WSManCredentialFactory
 
         if (provider == AuthenticationProvider.Default)
         {
-            provider = ModuleSettings.GetFromTLS().DefaultAuthProvider;
+            provider = moduleSettings.DefaultAuthProvider;
         }
 
         if (provider == AuthenticationProvider.Devolutions)
@@ -108,7 +111,7 @@ internal static class WSManCredentialFactory
             return new SspiCredential(systemProvider, userName, password, negoMethod, negoOptions);
         }
 
-        GssapiProvider gssapiProvider = LoadGssapiProvider(ModuleSettings.GetFromTLS());
+        GssapiProvider gssapiProvider = LoadGssapiProvider(moduleSettings);
         return new GssapiCredential(gssapiProvider, userName, password, negoMethod, negoOptions);
     }
 

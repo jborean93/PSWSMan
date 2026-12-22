@@ -25,8 +25,15 @@ public abstract class WinRMCmdletBase : PSCmdlet, IDisposable
         "ConnectionUri, certificate authentication is only available over HTTPS.";
 
     private readonly CancellationTokenSource _cts = new();
+    private readonly CancellationToken _stopToken;
     private WinRMSessionOption? _options;
+    private ModuleSettings? _moduleSettings;
     private Action<string>? _trace;
+
+    protected WinRMCmdletBase()
+    {
+        _stopToken = _cts.Token;
+    }
 
     [Parameter(
         ParameterSetName = "ComputerName"
@@ -80,7 +87,9 @@ public abstract class WinRMCmdletBase : PSCmdlet, IDisposable
     [ValidateNotNullOrEmpty]
     public string? CertificateThumbprint { get; set; }
 
-    private protected CancellationToken StopToken => _cts.Token;
+    /// <summary>Cancelled when the cmdlet is stopped.</summary>
+    /// <remarks>It can still be checked by background work that outlives the cmdlet, unlike the source's Token.</remarks>
+    private protected CancellationToken StopToken => _stopToken;
 
     /// <summary>Whether the bound parameter set targets hosts by -ComputerName.</summary>
     private protected virtual bool UsesComputerName => ParameterSetName == "ComputerName";
@@ -93,6 +102,13 @@ public abstract class WinRMCmdletBase : PSCmdlet, IDisposable
 
     /// <summary>The options from -SessionOption, or the defaults, with the TracePath resolved.</summary>
     private protected WinRMSessionOption Options => _options ??= (SessionOption ?? new()).ResolveTracePath(SessionState);
+
+    /// <summary>The Set-PSWSManAuth settings of the runspace the cmdlet runs in.</summary>
+    /// <remarks>
+    /// They are looked up through the runspace of the current thread, so a cmdlet that connects from another thread
+    /// must read this on the pipeline thread first.
+    /// </remarks>
+    private protected ModuleSettings ModuleSettings => _moduleSettings ??= ModuleSettings.GetFromTLS();
 
     /// <summary>Writes a diagnostic message to the TracePath file of the options, if set.</summary>
     /// <remarks>
@@ -149,10 +165,10 @@ public abstract class WinRMCmdletBase : PSCmdlet, IDisposable
                 ErrorCategory.InvalidArgument, connectionUri);
     }
 
-    protected override void StopProcessing()
-    {
-        _cts.Cancel();
-    }
+    protected override void StopProcessing() => CancelWork();
+
+    /// <summary>Cancels <see cref="StopToken"/>.</summary>
+    private protected void CancelWork() => _cts.Cancel();
 
     public void Dispose()
     {
@@ -193,6 +209,7 @@ public abstract class WinRMCmdletBase : PSCmdlet, IDisposable
             Authentication)
         {
             OpenCancellation = openCancellation,
+            ModuleSettings = ModuleSettings,
         };
         // The host calls of the remote session run against this host, the wrapper fixes the remote Clear-Host. It is
         // a workaround for https://github.com/PowerShell/PowerShell/issues/28115 and will hopefully be removed in a
@@ -258,7 +275,7 @@ public abstract class WinRMCmdletBase : PSCmdlet, IDisposable
     private protected WSManTransport CreateTransport(Uri connectionUri)
     {
         return WSManTransportFactory.Create(connectionUri, Credential, CertificateThumbprint, Options,
-            WSManPSRPSession.DefaultMaxEnvelopeSize, Trace, Authentication);
+            WSManPSRPSession.DefaultMaxEnvelopeSize, Trace, Authentication, ModuleSettings);
     }
 
     /// <summary>
