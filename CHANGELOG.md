@@ -2,6 +2,8 @@
 
 ## v3.1.0 - TBD
 
++ The module is no longer Authenticode signed
+  + Azure Artifact Signing does not allow individual certificate profiles for my country and my existing profile has expired
 + `New-WinRMSession` and `Invoke-WinRMCommand` now forward events from the remote session to the local event queue like `New-PSSession` and `Invoke-Command`, events registered remotely with `Register-EngineEvent -Forward` can be received with `Wait-Event`, `Get-Event` or a local `Register-EngineEvent`
 + WinRS commands now accept exit codes reported as unsigned 32-bit integers
 

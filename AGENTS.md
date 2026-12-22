@@ -26,7 +26,7 @@ their options as a `WinRMSessionOption`.
 | Path | Purpose |
 | --- | --- |
 | `build.ps1` | Entry point for every build and test action. Wraps InvokeBuild. |
-| `manifest.psd1` | Pinned versions of the PowerShell build/test modules (InvokeBuild, Pester, Microsoft.PowerShell.PlatyPS, PSResourceGet, OpenAuthenticode, Obol for the test KDC) and the Python packages the authentication tests need. |
+| `manifest.psd1` | Pinned versions of the PowerShell build/test modules (InvokeBuild, Pester, Microsoft.PowerShell.PlatyPS, PSResourceGet, Obol for the test KDC) and the Python packages the authentication tests need. |
 | `global.json` | Pins the .NET SDK (10.0.x) and selects `Microsoft.Testing.Platform` as the `dotnet test` runner. |
 | `PSWSMan.slnx` | Solution file listing the three `src/` projects. |
 | `src/PSWSMan/` | The PowerShell module assembly: cmdlets, S.M.A patches, authentication (GSSAPI, SSPI, CredSSP, Basic, certificate), TLS, PSRP session bridge (`WSManPSRPSession.cs`). Compiles against the S.M.A implementation assembly from the `System.Management.Automation` NuGet package. |
@@ -85,14 +85,8 @@ pwsh -File ./build.ps1 -Task Build -Configuration Release   # Release build
 The `Build` task runs, in order: `Clean`, `BuildManaged` (`dotnet publish` of
 `src/PSWSMan` for each target framework with `-p:Version` taken from
 `module/PSWSMan.psd1`), `BuildModule` (copy `module/`), `BuildDocs` (PlatyPS
-MAML) and `Package` (produces `output/PSWSMan.<version>.nupkg`). The build
-is never signed.
-
-`-Task Sign -ModuleNupkg <path>` signs an already built nupkg: it expands it
-into `output/PSWSMan/<version>/`, signs the scripts and `PSWSMan*.dll` with
-Azure Trusted Signing, and repackages it as `output/PSWSMan.<version>.nupkg`.
-It needs an `az login` session and the `AZURE_TS_NAME`, `AZURE_TS_PROFILE`
-and `AZURE_TS_ENDPOINT` env vars, and fails without them.
+MAML) and `Package` (produces `output/PSWSMan.<version>.nupkg`). The module
+is not signed.
 
 The built module is at `output/PSWSMan/<version>/` and can be imported with
 `Import-Module ./output/PSWSMan`.
@@ -332,17 +326,31 @@ an elevated shell.
 on Windows, Linux, and macOS on both Apple silicon and Intel. Each test job
 sets up Python for the authentication tests, and the Linux jobs install
 gss-ntlmssp so MIT krb5 can do NTLM. Coverage goes to Codecov. Pushes to `main` and
-tagged releases (`v*`) build in `Release` configuration; pull requests build
-`Debug`. For a tagged release the `sign` job runs `build.ps1 -Task Sign` on
-the built nupkg in the `signing` environment and uploads the result as the
-`PSModuleSigned` artifact. The test matrix then runs against that signed
-nupkg, otherwise the unsigned `PSModule` one, and once it passes the `publish`
-job, in the `publish` environment, attaches it to the GitHub release and
-pushes it to the PowerShell Gallery. CI has no WinRM server, so only the
-non-connection Pester tests and the .NET unit tests actually execute there.
+version tags (`v*`) build in `Release` configuration; pull requests build
+`Debug`. CI has no WinRM server, so only the non-connection Pester tests and
+the .NET unit tests actually execute there.
 The Kerberos unit tests do run in CI: the runner images have PowerShell 7.6
 for Obol and the Windows runners are elevated. Put protocol logic in
 `PSWSMan.Lib` so it can be covered by unit tests.
+
+Releases are immutable, the tag and assets of a published release cannot
+change, so a release is made in two steps:
+
+1. Pushing a version tag matching `ModuleVersion` in `module/PSWSMan.psd1`,
+   with the command in the comment above the `tags` trigger of `ci.yml`, runs
+   that workflow. It builds and tests the nupkg, then creates a draft release
+   for the tag with the nupkg attached. Re-running it replaces the asset of
+   the draft.
+2. Publishing the draft in the GitHub UI, after reviewing it and its notes,
+   locks the tag and nupkg and runs `.github/workflows/publish.yml`. It
+   downloads the nupkg from the release and pushes it to the PowerShell
+   Gallery in the `publish` environment. The release must be published by a
+   person, one published with the `GITHUB_TOKEN` does not trigger workflows.
+
+A failure before the draft is published is fixed by deleting the draft and the
+tag and pushing the tag again. Once published, the tag name cannot be reused
+even if the release is deleted, and a version pushed to the PowerShell Gallery
+cannot be replaced, a fix after that point is a new version.
 
 ## Code conventions
 
