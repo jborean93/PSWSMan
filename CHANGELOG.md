@@ -1,5 +1,9 @@
 # Changelog for PSWSMan
 
+## v3.1.1 - TBD
+
++ Fix a hang when running WinRS commands in parallel in the same shell, the Windows host could freeze a process if it was started at the same time as another in that shell
+
 ## v3.1.0 - 2026-12-22
 
 + The module is no longer Authenticode signed
